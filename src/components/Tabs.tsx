@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { coldarkCold } from "react-syntax-highlighter/dist/esm/styles/prism";
-import { FaCopy, FaCheck } from "react-icons/fa"; // Import the tick mark icon
+import { FaCopy, FaCheck } from "react-icons/fa";
 import styles from "./Tabs.module.css";
 
 interface Tab {
@@ -15,24 +15,47 @@ interface TabsProps {
   tabs: Tab[];
 }
 
-const Tabs: React.FC<TabsProps> = ({ tabs }) => {
-  const [activeTab, setActiveTab] = useState(tabs[0].id);
-  const [copied, setCopied] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
+const CopyButton = ({ tab }: { tab: Tab }) => {
+  const latestAttempt = useRef(0);
+  const [copiedAttempt, setCopiedAttempt] = useState<number | null>(null);
+  const copied = copiedAttempt !== null;
 
-  const onClickTab = (tabId: string) => {
-    setActiveTab(tabId);
-  };
+  useEffect(() => {
+    if (copiedAttempt === null) return;
+    const timer = setTimeout(() => setCopiedAttempt(null), 5000);
+    return () => clearTimeout(timer);
+  }, [copiedAttempt]);
 
-  const handleCopyClick = async (content: string) => {
+  const handleCopyClick = async () => {
+    const attempt = ++latestAttempt.current;
+    setCopiedAttempt(null);
     try {
-      await navigator.clipboard.writeText(content);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 5000); // Reset copied state after 5 seconds
+      await navigator.clipboard.writeText(tab.content.trim());
+      if (attempt === latestAttempt.current) setCopiedAttempt(attempt);
     } catch (err) {
       console.error("Failed to copy:", err);
     }
   };
+
+  return (
+    <button
+      type="button"
+      className={styles["copy-button"]}
+      onClick={handleCopyClick}
+      aria-label={`${copied ? "Copied" : "Copy"} ${tab.label}`}
+    >
+      {copied ? (
+        <FaCheck className={styles.icon} />
+      ) : (
+        <FaCopy className={styles.icon} />
+      )}
+    </button>
+  );
+};
+
+const Tabs: React.FC<TabsProps> = ({ tabs }) => {
+  const [activeTab, setActiveTab] = useState(tabs[0].id);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   return (
     <div className={styles.tabs}>
@@ -42,7 +65,7 @@ const Tabs: React.FC<TabsProps> = ({ tabs }) => {
             <button
               key={tab.id}
               className={activeTab === tab.id ? styles.active : ""}
-              onClick={() => onClickTab(tab.id)}
+              onClick={() => setActiveTab(tab.id)}
             >
               {tab.label}
             </button>
@@ -67,17 +90,9 @@ const Tabs: React.FC<TabsProps> = ({ tabs }) => {
             }`}
           >
             <div className={styles["code-container"]}>
-              <button
-                className={styles["copy-button"]}
-                onClick={() => handleCopyClick(tab.content.trim())}
-              >
-                {copied ? (
-                  <FaCheck className={styles.icon} />
-                ) : (
-                  <FaCopy className={styles.icon} />
-                )}{" "}
-                {/* Conditionally render the icon */}
-              </button>
+              {activeTab === tab.id && (
+                <CopyButton key={tab.content} tab={tab} />
+              )}
               <SyntaxHighlighter
                 language={tab.language}
                 style={coldarkCold}
